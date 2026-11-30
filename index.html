@@ -75,6 +75,8 @@ textarea.ui{height:auto;min-height:96px;padding:9px 10px;line-height:1.6;resize:
 .stat:first-child{border-left:0}
 .stat b{display:block;font-size:22px;font-weight:600;line-height:1.25}
 .stat span{font-size:12.5px;color:var(--muted)}
+.stat.link{cursor:pointer}.stat.link:hover b{color:var(--brand);text-decoration:underline}
+.rgroup{margin:0 0 10px}.rgroup b{display:block;font-size:13px;color:var(--muted);margin-bottom:2px}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .toolbar .ui{width:auto;min-width:130px}
 .toolbar input.ui{min-width:200px}
@@ -82,6 +84,7 @@ textarea.ui{height:auto;min-height:96px;padding:9px 10px;line-height:1.6;resize:
 .selbar.on{display:flex}
 .list{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
 .list th{text-align:left;font-weight:600;color:var(--muted);font-size:12.5px;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;background:color-mix(in srgb,var(--bg) 45%,var(--surface))}
+.list thead th{position:sticky;top:var(--stick,0px);z-index:6}
 .list th:first-child{border-top-left-radius:var(--radius)}.list th:last-child{border-top-right-radius:var(--radius)}
 .list td{padding:0 12px;height:54px;border-bottom:1px solid var(--line-2);vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list th{overflow:hidden;text-overflow:ellipsis}
@@ -338,12 +341,13 @@ select.sc{width:100%;border:0;background:transparent;font:inherit;font-size:9.5p
       <select class="ui" id="ovType" aria-label="表單"><option value="">全部表單</option><option value="staff">一般職員用</option><option value="mgr">主管人員用</option></select>
       <select class="ui" id="ovStat" aria-label="狀態"><option value="">全部狀態</option><option value="sent">已送出</option><option value="draft">填寫中</option><option value="none">未填寫</option><option value="multi">兼任多工地</option></select>
       <span class="sp"></span>
+      <button class="btn" id="ovRemind" type="button">未送出名單</button>
       <button class="btn" id="ovPrint" type="button">列印</button>
       <button class="btn" id="ovWord" type="button">下載 Word</button>
     </div>
     <div class="selbar" id="ovSel"><span id="ovSelN"></span><span class="sp"></span><button class="btn sm" id="ovSelPrint" type="button">列印選取</button><button class="btn sm" id="ovSelWord" type="button">下載選取 Word</button><button class="btn sm" id="ovSelClear" type="button">取消</button></div>
-    <div class="panel"><table class="list"><colgroup><col style="width:44px"><col style="width:84px"><col style="width:100px"><col style="width:110px"><col style="width:120px"><col style="width:150px"><col><col style="width:90px"><col style="width:150px"></colgroup>
-      <thead><tr><th class="ck"><input type="checkbox" id="ovAll" aria-label="全選"></th><th>員工編號</th><th>姓名</th><th>部門</th><th>表單</th><th>自評</th><th>兼任工地</th><th class="r">列印份數</th><th class="r">操作</th></tr></thead><tbody id="ovRows"></tbody></table></div>
+    <div class="panel"><table class="list"><colgroup><col style="width:44px"><col style="width:90px"><col style="width:100px"><col style="width:170px"><col style="width:120px"><col style="width:150px"><col><col style="width:150px"></colgroup>
+      <thead><tr><th class="ck"><input type="checkbox" id="ovAll" aria-label="全選"></th><th>員工編號</th><th>姓名</th><th>部門</th><th>表單</th><th>自評</th><th>兼任工地（每個工地印一份）</th><th class="r">操作</th></tr></thead><tbody id="ovRows"></tbody></table></div>
     <p class="legend">名單依部門排列。兼任多工地的同仁每個工地印一份，部門欄會加印工地名稱，交給各工地主管紙本評核。兼任工地在「員工名單」設定。</p>
   </main>
 
@@ -364,7 +368,7 @@ select.sc{width:100%;border:0;background:transparent;font:inherit;font-size:9.5p
       <button class="btn" id="emExport" type="button">複製名單</button>
     </div>
     <div class="selbar" id="emSel"><span id="emSelN"></span><span class="sp"></span><button class="btn sm" id="emSelPw" type="button">設定密碼</button><button class="btn sm" id="emSelOff" type="button">設為離職</button><button class="btn sm" id="emSelOn" type="button">設為在職</button><button class="btn sm danger" id="emSelDel" type="button">刪除</button><button class="btn sm" id="emSelClear" type="button">取消</button></div>
-    <div class="panel"><table class="list"><colgroup><col style="width:44px"><col style="width:78px"><col style="width:96px"><col style="width:100px"><col style="width:96px"><col style="width:108px"><col><col style="width:90px"><col style="width:120px"><col style="width:88px"></colgroup>
+    <div class="panel"><table class="list"><colgroup><col style="width:44px"><col style="width:90px"><col style="width:96px"><col style="width:170px"><col style="width:96px"><col style="width:108px"><col><col style="width:90px"><col style="width:120px"><col style="width:88px"></colgroup>
       <thead><tr><th class="ck"><input type="checkbox" id="emAll" aria-label="全選"></th><th>員工編號</th><th>姓名</th><th>部門</th><th>職稱</th><th>到職日期</th><th>兼任工地</th><th>登入密碼</th><th>後台權限</th><th class="r">操作</th></tr></thead><tbody id="emRows"></tbody></table></div>
     <p class="legend">離職的同仁無法登入，也不會出現在新一期的考績總覽；已填的考績資料會保留。刪除會把人從名單移除，建議改用「設為離職」。</p>
   </main>
@@ -608,6 +612,7 @@ function setVal(k, v, src) {
 }
 function renderForm() {
   const t = cur.rec.type, F = SPEC.forms[t];
+  if (!cur.rec.data.sign_self) cur.rec.data.sign_self = cur.rec.data.name || cur.emp.name;   // 員工簽章帶入姓名
   for (const k in sheets) sheets[k].classList.toggle('on', k === t);
   for (const el of $$('.f')) {
     const v = cur.rec.data[el.dataset.k] ?? '';
@@ -618,6 +623,7 @@ function renderForm() {
   $('#bBack').classList.toggle('hide', !admin); $('#bOut').classList.toggle('hide', admin);
   $('#bMgr').classList.toggle('hide', admin || !cur.perm);
   $('.formbar').classList.toggle('hide', !admin);
+  $('.formbar .seg').classList.add('hide');   // 人事只用紙本模式（可直接填寫）
   $('#admTools').classList.toggle('hide', !editor);
   $('#typeSeg').classList.toggle('hide', !full); $('#lockL').classList.toggle('hide', !full);
   $('#bUnsubmit').classList.toggle('hide', !(editor && cur.rec.submitted));
@@ -821,6 +827,7 @@ function withSums(rec) {
 }
 async function makeDocx(rec, asType = 'blob') {
   const F = SPEC.forms[rec.type], D = withSums(rec);
+  if (!D.sign_self) D.sign_self = D.name || '';
   const zip = await JSZip.loadAsync(b64(F.docx));
   let xml = await zip.file('word/document.xml').async('string');
   xml = xml.replace(/⟦T:([a-z]+):(\d+)⟧/g, (_, t, i) => xesc(F.tpls[t].paras[+i].map(x => typeof x === 'string' ? x : pad(String(D[x.k] || '').trim(), x.ws)).join('')));
@@ -847,6 +854,7 @@ function buildSheet(rec, dept) {
   const el = sheets[rec.type].cloneNode(true);
   el.classList.add('on'); el.style.zoom = '';
   const D = withSums(rec);
+  if (!D.sign_self) D.sign_self = D.name || '';
   el.querySelectorAll('.f').forEach(f => {
     const k = f.dataset.k, v = k === 'dept' ? dept : (D[k] ?? '');
     if (f.tagName === 'SELECT') { const d = document.createElement('div'); d.className = 'sum'; d.textContent = v === '' ? '' : fmt(+v); f.replaceWith(d); }
@@ -957,13 +965,15 @@ function prefetchAdmin() {
   adm('adminPeriods').then(x => { pds = x; if (tab === 'periods') renderPeriods(); }).catch(() => {});
 }
 const same = (a, b) => { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; } };
+function setStick() { const h = $('#vAdmin .app-header'); if (h && h.offsetHeight) document.documentElement.style.setProperty('--stick', h.offsetHeight + 'px'); }
+window.addEventListener('resize', setStick);
 function openAdmin() {
   const delegate = !session;
   $('.tabs').classList.toggle('hide', delegate);
   $('#bMine').classList.toggle('hide', !delegate);
   $('#admTitle').textContent = delegate ? '員工考績・考績管理' : '員工考績・人事後台';
   if (delegate) tab = 'overview';
-  show('vAdmin'); switchTab(tab);
+  show('vAdmin'); switchTab(tab); setStick();
 }
 $('#bLogout').onclick = async () => {
   if (session) { try { await api('adminLogout', session); } catch (e) { } ss('yt_adm', null); session = null; loginMode(true); }
@@ -990,9 +1000,9 @@ function renderOverview() {
   const mgr = E.filter(e => e.rec.type === 'mgr').length;
   $('#ovStats').innerHTML = [
     [E.length, `應評人數（主管 ${mgr}）`], [E.filter(e => e.rec.self.submitted).length, '已送出'],
-    [E.filter(e => !e.rec.self.submitted && e.rec.self.n).length, '填寫中'], [E.filter(e => !e.rec.self.submitted && !e.rec.self.n).length, '未填寫'],
+    [E.filter(e => !e.rec.self.submitted && e.rec.self.n).length, '填寫中', 'remind'], [E.filter(e => !e.rec.self.submitted && !e.rec.self.n).length, '未填寫', 'remind'],
     [E.filter(e => e.rec.siteN > 1).length, '兼任多工地'], [E.reduce((a, e) => a + e.rec.siteN, 0), '應印份數'],
-  ].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
+  ].map(([b, s, k]) => `<div class="stat${k ? ' link' : ''}"${k ? ` data-k="${k}" title="點一下查看名單"` : ''}><b>${b}</b><span>${s}</span></div>`).join('');
   for (const id of [...selOv]) if (!E.some(e => e.id === id)) selOv.delete(id);
   renderOvRows();
 }
@@ -1018,11 +1028,10 @@ function renderOvRows() {
       <td data-l="部門">${esc(e.dept)}</td>
       <td data-l="表單"><span class="badge ${r.type === 'mgr' ? 'brand' : ''}">${SPEC.forms[r.type].label}</span>${r.locked ? ' <span class="badge danger">鎖</span>' : ''}</td>
       <td data-l="自評">${selfBadge(r.self)}</td>
-      <td data-l="工地" title="${esc(r.sites.join('、'))}">${r.sites.length ? esc(r.sites.join('、')) : '<span class="muted">—</span>'}</td>
-      <td class="r topr"><span class="${r.siteN > 1 ? 'badge brand' : 'muted'}">${r.siteN} 份</span></td>
+      <td data-l="工地" title="${esc(r.sites.join('、'))}">${r.sites.length ? `<span class="badge brand">${r.siteN} 份</span> ${esc(r.sites.join('、'))}` : '<span class="muted">—</span>'}</td>
       <td><div class="acts"><button class="btn sm pri" data-open="${esc(e.id)}" type="button">${editor ? '開啟' : '檢視'}</button><button class="btn sm" data-print="${esc(e.id)}" type="button">列印</button></div></td>
     </tr>`;
-  }).join('') : `<tr><td colspan="9" class="empty">${ov.emps.length ? '沒有符合條件的員工' : (ov.actor.level === 'admin' ? '員工名單是空的，請先到「員工名單」新增或匯入。' : '目前沒有您可以查看的同仁。')}</td></tr>`;
+  }).join('') : `<tr><td colspan="8" class="empty">${ov.emps.length ? '沒有符合條件的員工' : (ov.actor.level === 'admin' ? '員工名單是空的，請先到「員工名單」新增或匯入。' : '目前沒有您可以查看的同仁。')}</td></tr>`;
   $('#ovSel').classList.toggle('on', selOv.size > 0); $('#ovSelN').textContent = `已選 ${selOv.size} 人`;
   $('#ovAll').checked = rows.length > 0 && rows.every(e => selOv.has(e.id));
 }
@@ -1069,6 +1078,22 @@ async function bulkWord(ids, name) {
   try { await wordMany(await getRecs(ids), name); } catch (e) { toast('下載失敗：' + e.message); }
 }
 $('#ovPrint').onclick = () => bulkPrint(ovFiltered().map(e => e.id));
+// 未送出名單：依部門列出，方便人事複製後傳訊息提醒
+function remindList() {
+  const pend = ov.emps.filter(e => e.active && !e.rec.self.submitted).sort(byDept);
+  const groups = {};
+  pend.forEach(e => { (groups[e.dept || '未分部門'] = groups[e.dept || '未分部門'] || []).push(e); });
+  const none = pend.filter(e => !e.rec.self.n).length, draft = pend.length - none;
+  const lines = Object.entries(groups).map(([d, l]) => `${d}：${l.map(e => e.name + (e.rec.self.n ? '（填寫中）' : '')).join('、')}`);
+  const text = `【${ov.period} 員工考績提醒】\n以下同仁尚未送出自評及面談表，請盡快登入填寫並按「送出」：\n\n${lines.join('\n')}\n\n系統網址：${siteUrl()}\n帳號：您的姓名`;
+  setTimeout(() => { const b = $('#rmCopy'); if (b) b.onclick = () => copyText(text); });
+  modal({ title: `未送出名單（${pend.length} 人）`, wide: true, yes: '', no: '關閉',
+    html: pend.length ? `<p class="muted small" style="margin:0 0 10px">未填寫 ${none} 人、填寫中 ${draft} 人（標示「填寫中」）。按「複製提醒訊息」後可直接貼到 LINE 或群組。</p>
+      <div class="panel" style="max-height:320px;overflow:auto;padding:12px 14px;box-shadow:none;margin-bottom:12px">${Object.entries(groups).map(([d, l]) => `<div class="rgroup"><b>${esc(d)}（${l.length}）</b>${l.map(e => esc(e.name) + (e.rec.self.n ? '<span class="muted small">（填寫中）</span>' : '')).join('、')}</div>`).join('')}</div>
+      <button class="btn pri" type="button" id="rmCopy">複製提醒訊息</button>` : '<p style="margin:0">所有同仁都已送出。</p>' });
+}
+$('#ovRemind').onclick = remindList;
+$('#ovStats').addEventListener('click', e => { if (e.target.closest('.stat.link')) remindList(); });
 $('#ovSelPrint').onclick = () => bulkPrint([...selOv]);
 $('#ovWord').onclick = () => bulkWord(ovFiltered().map(e => e.id), `考績表_${ov.period}`);
 $('#ovSelWord').onclick = () => bulkWord([...selOv], `考績表_${ov.period}_選取`);
