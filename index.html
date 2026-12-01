@@ -8,6 +8,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>鈺通員工考績系統</title>
+<!-- ▼ 分享連結時（LINE、Teams 等）顯示的標題、說明文字與圖片，可直接修改引號內的文字 -->
+<meta name="description" content="鈺通營造工程股份有限公司｜請以姓名及密碼登入，填寫本期員工半年考績表。">
+<meta property="og:title" content="鈺通員工考績系統">
+<meta property="og:description" content="鈺通營造工程股份有限公司｜請以姓名及密碼登入，填寫本期員工半年考績表。">
+<meta property="og:image" content="https://yuhtong02.github.io/yuhtong-appraisal/logo.png">
+<meta property="og:type" content="website">
+<!-- ▲ 分享連結設定到此 -->
 <style>
 /* ================= 配色：霧藍灰 ================= */
 :root{color-scheme:light;--brand:#3e5a73;--brand-2:#334b60;--brand-soft:#e4eaf0;--bg:#ebeef1;--edit:#e6edf3;--edit-line:#b6c7d6;--paper-ink:#2f475c;--ink:#283040;--muted:#697182;--faint:#9198a5;--line:#dde1e8;--line-2:#e9ecf0;--surface:#fbfbfa;--paper:#fdfdfb;
@@ -250,6 +257,7 @@ select.sc{width:100%;border:0;background:transparent;font:inherit;font-size:9.5p
   .f,select.sc,.sum{color:#000}
   .f.multi:empty::before{content:none}
   body.multi .view,body.multi>*:not(#printArea){display:none!important}
+  html,body{width:auto!important;min-width:0!important;overflow:visible!important}
   body.multi #printArea{display:block}
   #printArea .sheet{display:block!important;break-before:page}
   #printArea .sheet:first-child{break-before:auto}
@@ -932,7 +940,13 @@ function buildSheet(rec, dept) {
   el.querySelectorAll('.sum[data-ev]').forEach(x => x.textContent = D['sum_' + x.dataset.ev] || '');
   return el;
 }
-function printMany(list, single) {
+function printTipSeen() { try { return localStorage.getItem('yt_printTip') === '1'; } catch (e) { return true; } }
+async function printMany(list, single) {
+  if (!printTipSeen()) {
+    const ok = await confirmBox('列印設定（只提示一次）', '如果預覽畫面的表格偏小、靠左：<br>在列印視窗按「<b>顯示更多設定</b>」→<br>・紙張大小：<b>A4</b><br>・邊界：<b>預設</b><br>・縮放：<b>預設</b><br>設定一次後 Chrome 會記住。', '開始列印');
+    try { localStorage.setItem('yt_printTip', '1'); } catch (e) { }
+    if (!ok) return;
+  }
   const area = $('#printArea'); area.innerHTML = ''; let n = 0;
   for (const { rec, emp } of list) for (const dept of copiesFor(rec, emp, single)) { area.appendChild(buildSheet(rec, dept)); n++; }
   if (!n) return toast('沒有可列印的考績表');
@@ -1188,6 +1202,8 @@ async function loadEmps() {
   try { const x = await adm('adminEmployees'); if (!same(x, emps)) { emps = x; if (tab === 'emps') renderEmps(); } }
   catch (e) { if (session) toast(e.message); }
 }
+function setEmps(x) { if (x && !same(x, emps)) { emps = x; if (tab === 'emps') renderEmps(); } }
+function setPds(x) { if (x && !same(x, pds)) { pds = x; if (tab === 'periods') renderPeriods(); } }
 function emFiltered() {
   const q = $('#emQ').value.trim(), fd = $('#emDept').value, ft = $('#emTitle').value, fa = $('#emAct').value;
   return emps.filter(e => (!q || (e.name + e.dept + e.id + e.sites.join('')).includes(q)) && (!fd || e.dept === fd) && (!ft || e.title === ft) && (fa === '' || String(+e.active) === fa)).sort(byDept);
@@ -1243,16 +1259,24 @@ function editEmp(e) {
     onYes: async () => {
       const sites = $('#eSites').value.split(/[、,，;；\/]+/).map(x => x.trim()).filter(Boolean);
       if (sites.length > 5) throw new Error('兼任工地最多 5 個');
-      await adm('adminSaveEmployee', { id: e && e.id, name: $('#eName').value, dept: $('#eDept').value, title: $('#eTitle').value,
-        hired: $('#eHired').value, note: $('#eNote').value, pw: $('#ePw').value, sites, active: $('#eAct').value === '1' });
-      toast('已儲存'); loadEmps();
+      const rec = { id: e && e.id, name: $('#eName').value.trim(), dept: $('#eDept').value.trim(), title: $('#eTitle').value,
+        hired: $('#eHired').value, note: $('#eNote').value, pw: $('#ePw').value.trim(), sites, active: $('#eAct').value === '1' };
+      if (!rec.name) throw new Error('請輸入姓名');
+      if (emps && emps.some(x => x.name === rec.name && x.id !== rec.id)) throw new Error('名單裡已經有「' + rec.name + '」，請在姓名後加註區別（例如：王小明B）');
+      // 先在畫面上更新，背景再存到試算表（不用等）
+      if (emps) {
+        const row = Object.assign({ perm: e ? e.perm : '', scope: e ? e.scope : [] }, e || {}, rec, { id: rec.id || '儲存中…' });
+        emps = e ? emps.map(x => x.id === e.id ? row : x) : emps.concat([row]); renderEmps();
+      }
+      adm('adminSaveEmployee', rec).then(r => { setEmps(r.emps); toast(e ? '已儲存' : `已新增 ${rec.name}（${r.id}）`); })
+        .catch(err => { toast('儲存失敗：' + err.message); loadEmps(); });
     } });
 }
 $('#emAdd').onclick = () => editEmp(null);
 $('#emImport').onclick = () => modal({ title: '批次匯入名單', wide: true, yes: '匯入',
   html: `<p class="muted small" style="margin:0 0 8px">從 Excel 或 Google 試算表複製後貼上。第一列放標題時依欄名對應，可用欄位：<b>姓名、部門、到職日期、職稱、登入密碼、兼任工地</b>（多個工地用「、」分隔）。沒有標題列時依序為姓名、部門、到職日期、職稱。名單上已有的姓名會更新資料，不會重複新增。</p>
     <textarea class="ui" id="impText" rows="8" placeholder="姓名	部門	到職日期	職稱	登入密碼	兼任工地&#10;王小明	工務部	2020/03/01	一般職員	123456	A工地、B工地"></textarea><div class="err"></div>`,
-  onYes: async () => { const r = await adm('adminImport', $('#impText').value); toast(`新增 ${r.added} 人、更新 ${r.updated} 人`); loadEmps(); } });
+  onYes: async () => { const r = await adm('adminImport', $('#impText').value); setEmps(r.emps); toast(`新增 ${r.added} 人、更新 ${r.updated} 人`); } });
 $('#emExport').onclick = () => {
   const rows = emFiltered();
   copyText(['姓名\t部門\t職稱\t到職日期\t兼任工地\t在職狀態', ...rows.map(e => [e.name, e.dept, e.title, e.hired, e.sites.join('、'), e.active ? '在職' : '離職'].join('\t'))].join('\n'));
@@ -1266,14 +1290,14 @@ $('#emSelPw').onclick = () => modal({ title: `幫 ${selEm.size} 位同仁設定�
     if (mode === 'same' && !same) throw new Error('請輸入密碼');
     const items = [...selEm].map(id => emps.find(x => x.id === id)).filter(x => x && (!$('#pwOnlyEmpty').checked || !x.pw)).map(x => ({ id: x.id, pw: mode === 'same' ? same : genPw() }));
     if (!items.length) throw new Error('選取的人都已經有密碼（可取消勾選「只設定還沒有密碼的人」）');
-    toast(`已設定 ${await adm('adminSetPasswords', items)} 人`); selEm.clear(); loadEmps();
+    const r = await adm('adminSetPasswords', items); selEm.clear(); setEmps(r.emps); toast(`已設定 ${r.n} 人`);
   } });
-$('#emSelOff').onclick = async () => { if (await confirmBox('設為離職？', `${selEm.size} 位同仁將無法登入，也不會出現在新一期的考績總覽。已填的資料會保留。`, '設為離職')) { await adm('adminBulkStatus', [...selEm], false); selEm.clear(); toast('已更新'); loadEmps(); } };
-$('#emSelOn').onclick = async () => { await adm('adminBulkStatus', [...selEm], true); selEm.clear(); toast('已更新'); loadEmps(); };
+$('#emSelOff').onclick = async () => { if (await confirmBox('設為離職？', `${selEm.size} 位同仁將無法登入，也不會出現在新一期的考績總覽。已填的資料會保留。`, '設為離職')) { const r = await adm('adminBulkStatus', [...selEm], false); selEm.clear(); setEmps(r.emps); toast('已更新'); } };
+$('#emSelOn').onclick = async () => { const r = await adm('adminBulkStatus', [...selEm], true); selEm.clear(); setEmps(r.emps); toast('已更新'); };
 $('#emSelDel').onclick = async () => {
   const names = [...selEm].map(id => (emps.find(x => x.id === id) || {}).name).join('、');
   if (await confirmBox('刪除員工？', `將從名單移除：${esc(names)}。<br>已填的考績資料仍保留在試算表中。若只是離職，建議改用「設為離職」。`, '刪除')) {
-    toast(`已刪除 ${await adm('adminBulkDelete', [...selEm])} 人`); selEm.clear(); loadEmps();
+    const r = await adm('adminBulkDelete', [...selEm]); selEm.clear(); setEmps(r.emps); toast(`已刪除 ${r.n} 人`);
   }
 };
 $('#emPwList').onclick = () => {
@@ -1316,6 +1340,7 @@ function renderPeriods() {
     <div class="acts">
       <button class="btn sm pri" data-view="${esc(p.name)}" type="button">查看總覽</button>
       ${p.current ? '' : `<button class="btn sm" data-cur="${esc(p.name)}" type="button">設為目前期別</button>`}
+ <button class="btn sm" data-ren="${esc(p.name)}" type="button">修改名稱</button>
       <button class="btn sm" data-open="${esc(p.name)}" data-v="${p.open ? 0 : 1}" type="button">${p.open ? '截止填寫' : '開放填寫'}</button>
       ${!p.current && !p.recs ? `<button class="btn sm danger" data-del="${esc(p.name)}" type="button">刪除</button>` : ''}
     </div></div>`).join('');
@@ -1324,16 +1349,20 @@ $('#pdList').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   try {
     if (d.view) { switchTab('overview'); loadOverview(d.view); }
-    if (d.cur && await confirmBox('設為目前期別？', `員工登入後會填寫「${esc(d.cur)}」的考績表。`)) { await adm('adminSetCurrentPeriod', d.cur); toast('已設為目前期別'); ov = null; loadPeriods(); }
-    if (d.open !== undefined && d.v !== undefined) { await adm('adminSetPeriodOpen', d.open, d.v === '1'); toast(d.v === '1' ? '已開放填寫' : '已截止填寫，員工只能檢視'); loadPeriods(); }
-    if (d.del && await confirmBox('刪除這一期？', `「${esc(d.del)}」還沒有任何資料，刪除後可再重新新增。`, '刪除')) { await adm('adminDeletePeriod', d.del); toast('已刪除'); loadPeriods(); }
+    if (d.cur && await confirmBox('設為目前期別？', `員工登入後會填寫「${esc(d.cur)}」的考績表。`)) { const r = await adm('adminSetCurrentPeriod', d.cur); setPds(r.pds); toast('已設為目前期別'); ov = null; }
+    if (d.open !== undefined && d.v !== undefined) { const r = await adm('adminSetPeriodOpen', d.open, d.v === '1'); setPds(r.pds); toast(d.v === '1' ? '已開放填寫' : '已截止填寫，員工只能檢視'); }
+    if (d.del && await confirmBox('刪除這一期？', `「${esc(d.del)}」還沒有任何資料，刪除後可再重新新增。`, '刪除')) { const r = await adm('adminDeletePeriod', d.del); setPds(r.pds); toast('已刪除'); }
+    if (d.ren) modal({ title: '修改期別名稱', yes: '儲存',
+      html: `<p class="muted small" style="margin:0 0 10px">已填寫的考績資料會一起改成新名稱，表頭也會印新名稱。</p>
+        <label class="field"><span>期別名稱</span><input class="ui" id="rnName" value="${esc(d.ren)}"></label><div class="err"></div>`,
+      onYes: async () => { const r = await adm('adminRenamePeriod', d.ren, $('#rnName').value); setPds(r.pds); ov = null; toast('已改為：' + r.name); } });
   } catch (err) { toast(err.message); }
 });
 $('#pdAdd').onclick = () => modal({ title: '新增考績表', yes: '建立',
   html: `<p class="muted small" style="margin:0 0 10px">每年上、下半年各一次。建立後員工登入就會看到新的空白考績表；上一期的資料都會保留，可在「考績總覽」切換期別查看。</p>
     <label class="field"><span>期別名稱（會印在表頭）</span><input class="ui" id="npName" value="${esc(nextPeriodName())}" placeholder="例：115年度第二次"></label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="npCur" checked> 設為目前期別並開放填寫（上一期會自動截止）</label><div class="err"></div>`,
-  onYes: async () => { const n = await adm('adminCreatePeriod', $('#npName').value, $('#npCur').checked); toast('已建立：' + n); if ($('#npCur').checked) ov = null; loadPeriods(); } });
+  onYes: async () => { const r = await adm('adminCreatePeriod', $('#npName').value, $('#npCur').checked); setPds(r.pds); toast('已建立：' + r.name); if ($('#npCur').checked) ov = null; } });
 
 /* ---------- 系統設定 ---------- */
 async function renderSettings(fresh) {
