@@ -92,6 +92,17 @@ textarea.ui{height:auto;min-height:96px;padding:9px 10px;line-height:1.6;resize:
 .toolbar input.ui{min-width:200px}
 .selbar{display:none;flex-wrap:wrap;gap:8px;align-items:center;background:var(--brand-soft);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:14px}
 .selbar.on{display:flex}
+#busyBar{position:fixed;top:0;left:0;right:0;height:3px;z-index:120;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s}
+#busyBar.on{opacity:1}
+#busyBar::before{content:"";position:absolute;top:0;bottom:0;width:35%;left:-35%;background:var(--brand);border-radius:3px;animation:busyMove 1.1s ease-in-out infinite}
+@keyframes busyMove{0%{left:-35%}100%{left:100%}}
+#busyPill{position:fixed;left:50%;top:14px;transform:translate(-50%,-8px);z-index:120;background:var(--paper-ink,#2f475c);color:#fff;font-size:13.5px;padding:7px 16px 7px 12px;border-radius:999px;box-shadow:0 6px 20px rgba(20,30,50,.25);display:flex;align-items:center;gap:8px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+#busyPill.on{opacity:1;transform:translate(-50%,0)}
+.spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:6px;opacity:.85}
+#busyPill .spin{margin-right:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media print{#busyBar,#busyPill{display:none!important}}
+
 .topfix{background:var(--bg)}
 @media (min-width:861px){
   .topfix{position:sticky;top:var(--hdr,0px);z-index:20;margin:-20px -16px 0;padding:20px 16px 2px}
@@ -128,7 +139,9 @@ textarea.ui{height:auto;min-height:96px;padding:9px 10px;line-height:1.6;resize:
 .legend{font-size:12.5px;color:var(--muted);margin:10px 2px}
 
 /* 期別卡片 */
-.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.pcard .acts{flex-wrap:wrap}
+@media (max-width:860px){.pgrid{grid-template-columns:1fr}}
 .pcard{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
 .pcard h3{font-size:17px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .pcard .meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12.5px;color:var(--muted)}
@@ -252,7 +265,7 @@ select.sc{width:100%;border:0;background:transparent;font:inherit;font-size:9.5p
   html,body{background:#fff}
   .app-header,.formbar,.admtools,.notice,.mform,.totalbar,.paperhint,.modal,.toast,.lvl,.demo-note,.noprint{display:none!important}
   #vForm .paperwrap{display:block!important;padding:0;overflow:visible}
-  .sheet{box-shadow:none;margin:0;padding:0!important;width:auto;min-height:0;zoom:1!important}
+  .sheet{box-shadow:none;margin:0 0 0 var(--pml,0mm)!important;padding:0!important;width:var(--pw,auto)!important;min-height:0;zoom:var(--pz,1)!important}
   .sheet:not(.on){display:none!important}
   .f,select.sc,.sum{color:#000}
   .f.multi:empty::before{content:none}
@@ -317,6 +330,7 @@ select.sc{width:100%;border:0;background:transparent;font:inherit;font-size:9.5p
 </style>
 </head>
 <body>
+<div id="busyBar"></div><div id="busyPill"><span class="spin"></span><span id="busyTxt">載入中…</span></div>
 
 <!-- ============ 登入 ============ -->
 <section class="view" id="vLogin">
@@ -547,7 +561,36 @@ function callOnce(name, args) {
     }), () => { const er = new Error('無法連線到伺服器，請檢查網路後再試一次'); er.net = true; throw er; })
     .finally(() => timer && clearTimeout(timer));
 }
+/* ---------- 處理中提示：上方進度條＋「載入中／儲存中」小標籤 ---------- */
+let quietNext = false;
+const busy = { n: 0, items: new Map(), seq: 0, timer: null };
+function busyLabel(name) {
+  if (name === 'userSave' || name === 'ping') return '';
+  if (/Login$/.test(name)) return '登入中…';
+  if (name === 'userSubmit') return '送出中…';
+  if (/^admin(Save|Set|Bulk|Import|Create|Rename|Delete|ChangePassword)/.test(name)) return '儲存中…';
+  return '載入中…';
+}
+function busyRender() {
+  const bar = $('#busyBar'), pill = $('#busyPill'); if (!bar) return;
+  bar.classList.toggle('on', busy.n > 0);
+  const labels = [...busy.items.values()].filter(x => x.label && Date.now() - x.t >= 450).map(x => x.label);
+  const lab = labels.includes('送出中…') ? '送出中…' : labels.includes('儲存中…') ? '儲存中…' : labels.includes('登入中…') ? '登入中…' : labels[0];
+  if (lab) $('#busyTxt').textContent = lab;
+  pill.classList.toggle('on', !!lab);
+}
+function busyStart(name) {
+  const id = ++busy.seq, label = quietNext ? '' : busyLabel(name); quietNext = false;
+  if (name !== 'ping') { busy.n++; busy.items.set(id, { label, t: Date.now() }); }
+  busyRender(); clearTimeout(busy.timer); busy.timer = setTimeout(busyRender, 460);
+  return id;
+}
+function busyEnd(id) { if (busy.items.delete(id)) busy.n--; busyRender(); }
 async function api(name, ...args) {
+  const bid = busyStart(name);
+  try { return await apiRaw(name, ...args); } finally { busyEnd(bid); }
+}
+async function apiRaw(name, ...args) {
   if (window.google && google.script && google.script.run) return new Promise((res, rej) => {
     google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(e instanceof Error ? e : new Error(String(e && e.message || e))))[name](...args);
   });
@@ -592,10 +635,10 @@ function modal({ title, html = '', yes = '確定', no = '取消', wide = false, 
     $('#mNo').onclick = () => close(false);
     $('#mYes').onclick = async () => {
       if (!onYes) return close(true);
-      $('#mYes').disabled = true;
+      const lbl = $('#mYes').textContent; $('#mYes').disabled = true; $('#mYes').innerHTML = '<span class="spin"></span>處理中…';
       try { const ok = await onYes(); if (ok !== false) close(true); }
       catch (e) { const er = $('#mBody .err'); if (er) er.textContent = e.message; else toast(e.message); }
-      finally { $('#mYes').disabled = false; }
+      finally { $('#mYes').disabled = false; $('#mYes').textContent = lbl; }
     };
   });
 }
@@ -940,6 +983,22 @@ function buildSheet(rec, dept) {
   el.querySelectorAll('.sum[data-ev]').forEach(x => x.textContent = D['sum_' + x.dataset.ev] || '');
   return el;
 }
+/** 列印縮成兩頁：先在畫面外量出整份表的高度，再算出縮放比例，並置中 */
+function fitTwoPages(el, type) {
+  const [mt, mr, mb, ml] = SPEC.forms[type].margins, cw = 210 - ml - mr, ph = 297 - mt - mb;
+  const host = document.createElement('div');
+  host.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;width:' + cw + 'mm';
+  const keep = el.getAttribute('style') || '';
+  el.style.cssText = keep + ';width:' + cw + 'mm;padding:0;margin:0;min-height:0;box-shadow:none;zoom:1';
+  host.appendChild(el); document.body.appendChild(host);
+  const hmm = el.getBoundingClientRect().height / 3.7795;
+  host.remove(); el.setAttribute('style', keep);
+  const z = Math.min(1, Math.floor((2 * ph * 0.92 / hmm) * 100) / 100);
+  el.style.setProperty('--pz', z);
+  el.style.setProperty('--pw', cw + 'mm');
+  el.style.setProperty('--pml', (cw * (1 - z) / 2 / z).toFixed(2) + 'mm');
+  return el;
+}
 function printTipSeen() { try { return localStorage.getItem('yt_printTip') === '1'; } catch (e) { return true; } }
 async function printMany(list, single) {
   if (!printTipSeen()) {
@@ -948,7 +1007,7 @@ async function printMany(list, single) {
     if (!ok) return;
   }
   const area = $('#printArea'); area.innerHTML = ''; let n = 0;
-  for (const { rec, emp } of list) for (const dept of copiesFor(rec, emp, single)) { area.appendChild(buildSheet(rec, dept)); n++; }
+  for (const { rec, emp } of list) for (const dept of copiesFor(rec, emp, single)) { area.appendChild(fitTwoPages(buildSheet(rec, dept), rec.type)); n++; }
   if (!n) return toast('沒有可列印的考績表');
   document.body.classList.add('multi');
   const done = () => { document.body.classList.remove('multi'); area.innerHTML = ''; window.removeEventListener('afterprint', done); };
@@ -1051,8 +1110,8 @@ function switchTab(t) {
 }
 function prefetchAdmin() {
   if (!session) return;
-  adm('adminEmployees').then(x => { emps = x; if (tab === 'emps') renderEmps(); }).catch(() => {});
-  adm('adminPeriods').then(x => { pds = x; if (tab === 'periods') renderPeriods(); }).catch(() => {});
+  quietNext = true; adm('adminEmployees').then(x => { emps = x; if (tab === 'emps') renderEmps(); }).catch(() => {});
+  quietNext = true; adm('adminPeriods').then(x => { pds = x; if (tab === 'periods') renderPeriods(); }).catch(() => {});
 }
 const same = (a, b) => { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; } };
 function setStick() {
@@ -1149,7 +1208,7 @@ const recPre = {};
 function preRecord(id) {
   const k = ov.period + '|' + id, p = recPre[k];
   if (p && Date.now() - p.t < 15000) return p.pr;
-  const pr = adm('adminGetRecord', ov.period, id); pr.catch(() => { delete recPre[k]; });
+  quietNext = true; const pr = adm('adminGetRecord', ov.period, id); pr.catch(() => { delete recPre[k]; });
   recPre[k] = { t: Date.now(), pr }; return pr;
 }
 $('#ovRows').addEventListener('pointerover', e => { const b = e.target.closest && e.target.closest('button[data-open]'); if (b) preRecord(b.dataset.open); });
@@ -1292,12 +1351,15 @@ $('#emSelPw').onclick = () => modal({ title: `幫 ${selEm.size} 位同仁設定�
     if (!items.length) throw new Error('選取的人都已經有密碼（可取消勾選「只設定還沒有密碼的人」）');
     const r = await adm('adminSetPasswords', items); selEm.clear(); setEmps(r.emps); toast(`已設定 ${r.n} 人`);
   } });
-$('#emSelOff').onclick = async () => { if (await confirmBox('設為離職？', `${selEm.size} 位同仁將無法登入，也不會出現在新一期的考績總覽。已填的資料會保留。`, '設為離職')) { const r = await adm('adminBulkStatus', [...selEm], false); selEm.clear(); setEmps(r.emps); toast('已更新'); } };
-$('#emSelOn').onclick = async () => { const r = await adm('adminBulkStatus', [...selEm], true); selEm.clear(); setEmps(r.emps); toast('已更新'); };
+$('#emSelOff').onclick = async () => { if (await confirmBox('設為離職？', `${selEm.size} 位同仁將無法登入，也不會出現在新一期的考績總覽。已填的資料會保留。`, '設為離職')) { const ids = [...selEm]; selEm.clear(); emps = emps.map(x => ids.includes(x.id) ? Object.assign({}, x, { active: false }) : x); renderEmps();
+    adm('adminBulkStatus', ids, false).then(r => { setEmps(r.emps); toast('已更新'); }).catch(err => { toast('更新失敗：' + err.message); loadEmps(); }); } };
+$('#emSelOn').onclick = () => { const ids = [...selEm]; selEm.clear(); emps = emps.map(x => ids.includes(x.id) ? Object.assign({}, x, { active: true }) : x); renderEmps();
+  adm('adminBulkStatus', ids, true).then(r => { setEmps(r.emps); toast('已更新'); }).catch(err => { toast('更新失敗：' + err.message); loadEmps(); }); };
 $('#emSelDel').onclick = async () => {
   const names = [...selEm].map(id => (emps.find(x => x.id === id) || {}).name).join('、');
   if (await confirmBox('刪除員工？', `將從名單移除：${esc(names)}。<br>已填的考績資料仍保留在試算表中。若只是離職，建議改用「設為離職」。`, '刪除')) {
-    const r = await adm('adminBulkDelete', [...selEm]); selEm.clear(); setEmps(r.emps); toast(`已刪除 ${r.n} 人`);
+    const ids = [...selEm]; selEm.clear(); emps = emps.filter(x => !ids.includes(x.id)); renderEmps();
+    adm('adminBulkDelete', ids).then(r => { setEmps(r.emps); toast(`已刪除 ${r.n} 人`); }).catch(err => { toast('刪除失敗：' + err.message); loadEmps(); });
   }
 };
 $('#emPwList').onclick = () => {
@@ -1352,7 +1414,7 @@ $('#pdList').addEventListener('click', async e => {
     if (d.cur && await confirmBox('設為目前期別？', `員工登入後會填寫「${esc(d.cur)}」的考績表。`)) { const r = await adm('adminSetCurrentPeriod', d.cur); setPds(r.pds); toast('已設為目前期別'); ov = null; }
     if (d.open !== undefined && d.v !== undefined) { const r = await adm('adminSetPeriodOpen', d.open, d.v === '1'); setPds(r.pds); toast(d.v === '1' ? '已開放填寫' : '已截止填寫，員工只能檢視'); }
     if (d.del && await confirmBox('刪除這一期？', `「${esc(d.del)}」還沒有任何資料，刪除後可再重新新增。`, '刪除')) { const r = await adm('adminDeletePeriod', d.del); setPds(r.pds); toast('已刪除'); }
-    if (d.ren) modal({ title: '修改期別名稱', yes: '儲存',
+    if (d.ren) modal({ title: '修改期別名稱', yes: '儲存', wide: true,
       html: `<p class="muted small" style="margin:0 0 10px">已填寫的考績資料會一起改成新名稱，表頭也會印新名稱。</p>
         <label class="field"><span>期別名稱</span><input class="ui" id="rnName" value="${esc(d.ren)}"></label><div class="err"></div>`,
       onYes: async () => { const r = await adm('adminRenamePeriod', d.ren, $('#rnName').value); setPds(r.pds); ov = null; toast('已改為：' + r.name); } });
