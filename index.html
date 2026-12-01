@@ -139,7 +139,7 @@ textarea.ui{height:auto;min-height:96px;padding:9px 10px;line-height:1.6;resize:
 .legend{font-size:12.5px;color:var(--muted);margin:10px 2px}
 
 /* 期別卡片 */
-.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,460px));gap:12px;justify-content:start}
 .pcard .acts{flex-wrap:wrap}
 @media (max-width:860px){.pgrid{grid-template-columns:1fr}}
 .pcard{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
@@ -330,7 +330,7 @@ select.sc{width:100%;border:0;background:transparent;font:inherit;font-size:9.5p
 </style>
 </head>
 <body>
-<div id="busyBar"></div><div id="busyPill"><span class="spin"></span><span id="busyTxt">載入中…</span></div>
+<div id="busyPill"><span class="spin"></span><span id="busyTxt">載入中…</span></div>
 
 <!-- ============ 登入 ============ -->
 <section class="view" id="vLogin">
@@ -572,8 +572,8 @@ function busyLabel(name) {
   return '載入中…';
 }
 function busyRender() {
-  const bar = $('#busyBar'), pill = $('#busyPill'); if (!bar) return;
-  bar.classList.toggle('on', busy.n > 0);
+  const bar = $('#busyBar') || document.createElement('i'), pill = $('#busyPill'); if (!pill) return;
+  bar.classList.remove('on');   // 依需求不顯示進度條
   const labels = [...busy.items.values()].filter(x => x.label && Date.now() - x.t >= 450).map(x => x.label);
   const lab = labels.includes('送出中…') ? '送出中…' : labels.includes('儲存中…') ? '儲存中…' : labels.includes('登入中…') ? '登入中…' : labels[0];
   if (lab) $('#busyTxt').textContent = lab;
@@ -1404,7 +1404,7 @@ function renderPeriods() {
       ${p.current ? '' : `<button class="btn sm" data-cur="${esc(p.name)}" type="button">設為目前期別</button>`}
  <button class="btn sm" data-ren="${esc(p.name)}" type="button">修改名稱</button>
       <button class="btn sm" data-open="${esc(p.name)}" data-v="${p.open ? 0 : 1}" type="button">${p.open ? '截止填寫' : '開放填寫'}</button>
-      ${!p.current && !p.recs ? `<button class="btn sm danger" data-del="${esc(p.name)}" type="button">刪除</button>` : ''}
+      ${!p.current && !p.recs ? `<button class="btn sm danger" data-del="${esc(p.name)}" type="button" title="只有沒有資料、且不是目前期別的期別可以刪除">刪除</button>` : ''}
     </div></div>`).join('');
 }
 $('#pdList').addEventListener('click', async e => {
@@ -1413,7 +1413,13 @@ $('#pdList').addEventListener('click', async e => {
     if (d.view) { switchTab('overview'); loadOverview(d.view); }
     if (d.cur && await confirmBox('設為目前期別？', `員工登入後會填寫「${esc(d.cur)}」的考績表。`)) { const r = await adm('adminSetCurrentPeriod', d.cur); setPds(r.pds); toast('已設為目前期別'); ov = null; }
     if (d.open !== undefined && d.v !== undefined) { const r = await adm('adminSetPeriodOpen', d.open, d.v === '1'); setPds(r.pds); toast(d.v === '1' ? '已開放填寫' : '已截止填寫，員工只能檢視'); }
-    if (d.del && await confirmBox('刪除這一期？', `「${esc(d.del)}」還沒有任何資料，刪除後可再重新新增。`, '刪除')) { const r = await adm('adminDeletePeriod', d.del); setPds(r.pds); toast('已刪除'); }
+    if (d.del) {
+      const pr = modal({ title: '確定要刪除這一期嗎？', yes: '確定刪除',
+        html: `<p style="margin:0 0 8px">即將刪除考績期別：<b>「${esc(d.del)}」</b></p><p class="muted small" style="margin:0">這一期目前沒有任何員工資料。刪除後名單上就不會再出現，之後需要可以重新新增。</p>` });
+      const y = $('#mYes'); y.style.background = 'var(--danger)'; y.style.borderColor = 'var(--danger)';
+      if (await pr) { y.style.background = y.style.borderColor = ''; const r = await adm('adminDeletePeriod', d.del); setPds(r.pds); toast(`已刪除「${d.del}」`); }
+      else { y.style.background = y.style.borderColor = ''; }
+    }
     if (d.ren) modal({ title: '修改期別名稱', yes: '儲存', wide: true,
       html: `<p class="muted small" style="margin:0 0 10px">已填寫的考績資料會一起改成新名稱，表頭也會印新名稱。</p>
         <label class="field"><span>期別名稱</span><input class="ui" id="rnName" value="${esc(d.ren)}"></label><div class="err"></div>`,
