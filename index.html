@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-TW">
 <head>
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<link rel="dns-prefetch" href="https://script.googleusercontent.com">
 <base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -958,7 +961,13 @@ async function wordMany(list, zipName, single) {
    登入
    ===================================================================== */
 let adminLoginMode = false;
+let warmed = false;
+function warmUp() {   // 使用者輸入帳密的同時，先把伺服器叫醒、資料預載
+  if (warmed || !apiReady() || (window.google && google.script && google.script.run)) return;
+  warmed = true; callOnce('ping', []).catch(() => { warmed = false; });
+}
 function loginMode(isAdmin) {
+  warmUp();
   adminLoginMode = isAdmin;
   $('#lgTitle').textContent = isAdmin ? '人事後台' : '員工考績系統';
   $('#lgWhoF').classList.toggle('hide', isAdmin); $('#lgHint').classList.toggle('hide', isAdmin);
