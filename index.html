@@ -92,6 +92,8 @@ textarea.ui{height:auto;min-height:96px;padding:9px 10px;line-height:1.6;resize:
 .toolbar input.ui{min-width:200px}
 .selbar{display:none;flex-wrap:wrap;gap:8px;align-items:center;background:var(--brand-soft);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:14px}
 .selbar.on{display:flex}
+.remember{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);margin:-4px 0 14px;cursor:pointer;user-select:none}
+.remember input{width:16px;height:16px;accent-color:var(--brand)}
 #busyBar{position:fixed;top:0;left:0;right:0;height:3px;z-index:120;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s}
 #busyBar.on{opacity:1}
 #busyBar::before{content:"";position:absolute;top:0;bottom:0;width:35%;left:-35%;background:var(--brand);border-radius:3px;animation:busyMove 1.1s ease-in-out infinite}
@@ -340,6 +342,7 @@ select.sc{width:100%;border:0;background:transparent;font:inherit;font-size:9.5p
     <p class="sub">鈺通營造工程股份有限公司</p>
     <label class="field" id="lgWhoF"><span>姓名</span><input class="ui" id="lgWho" autocomplete="username"></label>
     <label class="field"><span>密碼</span><input class="ui" type="password" id="pw" autocomplete="current-password" required></label>
+    <label class="remember"><input type="checkbox" id="lgRemember" checked> <span id="lgRemTxt">在這台裝置記住我（30 天內免登入）</span></label>
     <p id="lgHint" class="muted small" style="margin:-6px 0 12px">帳號是您的姓名，密碼由人事部門提供。</p>
     <div class="err" id="loginErr"></div>
     <button class="btn pri" style="width:100%;height:44px" type="submit">登入</button>
@@ -534,7 +537,19 @@ const isPhone = () => window.matchMedia('(max-width: 860px)').matches;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
 function show(id) { $$('.view').forEach(v => v.classList.toggle('on', v.id === id)); window.scrollTo(0, 0); }
 function msg(t, b) { $('#msgTitle').textContent = t; $('#msgBody').textContent = b || ''; show('vMsg'); }
-function ss(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { return null; } }
+// 記住登入：勾選「記住我」存在 localStorage（關掉瀏覽器再開也免登入），否則只存在這個分頁
+let remember = true; try { remember = localStorage.getItem('yt_remember') !== '0'; } catch (e) { }
+function ss(k, v) {
+  try {
+    if (v === undefined) return sessionStorage.getItem(k) || localStorage.getItem(k);
+    sessionStorage.removeItem(k); localStorage.removeItem(k);
+    if (v !== null) (remember ? localStorage : sessionStorage).setItem(k, v);
+  } catch (e) { return null; }
+}
+// 上次看到的資料：再次開啟時先秒開畫面，背景再更新
+function lastGet(k, tok) { try { const o = JSON.parse(localStorage.getItem(k) || 'null'); return o && o.t === tok ? o.d : null; } catch (e) { return null; } }
+function lastSet(k, tok, d) { try { if (remember && tok) localStorage.setItem(k, JSON.stringify({ t: tok, d })); } catch (e) { } }
+function lastClear() { try { ['yt_last_u', 'yt_last_a'].forEach(k => localStorage.removeItem(k)); } catch (e) { } }
 
 /* ---------- 伺服器 ---------- */
 // GitHub Pages：透過 config.js 的 Apps Script 網址呼叫；在 Apps Script 內開啟時用 google.script.run
@@ -863,6 +878,7 @@ async function save(extra) {
       if (r.rejected && r.rejected.length) toast('部分欄位不屬於您的填寫範圍，未儲存');
     }
     cur.rec.updated = r.updated; $('#status').textContent = '已儲存 ' + r.updated.slice(-5);
+    if (cur.mode === 'user') lastSet('yt_last_u', usession, { rec: cur.rec, emp: cur.emp, period: cur.period, open: cur.open, perm: cur.perm });
     return true;
   } catch (e) {
     pending = Object.assign(changes, pending);
@@ -927,7 +943,7 @@ $$('#typeSeg button').forEach(b => b.onclick = async () => {
   cur.rec.type = b.dataset.type; renderForm(); await save({ type: cur.rec.type });
 });
 $('#bBack').onclick = () => { save().then(() => loadOverview(ov && ov.period)); cur = null; show('vAdmin'); switchTab('overview'); };
-$('#bOut').onclick = async () => { await save(); try { await api('userLogout', usession); } catch (e) { } ss('yt_usr', null); usession = null; cur = null; loginMode(false); };
+$('#bOut').onclick = async () => { await save(); api('userLogout', usession).catch(() => { }); ss('yt_usr', null); usession = null; cur = null; lastClear(); loginMode(false); };
 
 /* ---------- Word ---------- */
 function cw(ch) { return /[⺀-鿿豈-﫿＀-￯　-〿]/.test(ch) ? 2 : 1; }
@@ -1045,6 +1061,7 @@ function loginMode(isAdmin) {
   $('#lgTitle').textContent = isAdmin ? '人事後台' : '員工考績系統';
   $('#lgWhoF').classList.toggle('hide', isAdmin); $('#lgHint').classList.toggle('hide', isAdmin);
   $('#lgSwitch').textContent = isAdmin ? '← 員工登入' : '人事後台登入';
+  $('#lgRemember').checked = remember; $('#lgRemTxt').textContent = isAdmin ? '在這台電腦記住我（7 天內免登入）' : '在這台裝置記住我（30 天內免登入）';
   $('#loginErr').textContent = ''; $('#pw').value = '';
   ov = emps = pds = null; selOv.clear(); selEm.clear();
   show('vLogin');
@@ -1054,14 +1071,15 @@ $('#lgSwitch').onclick = () => loginMode(!adminLoginMode);
 $('#loginForm').onsubmit = async e => {
   e.preventDefault(); $('#loginErr').textContent = '';
   const btn = $('#loginForm button[type=submit]'); const label = btn.textContent; btn.disabled = true; btn.textContent = '登入中…';
+  remember = $('#lgRemember').checked; try { localStorage.setItem('yt_remember', remember ? '1' : '0'); } catch (e) { }
   try {
     // 相容新舊版 Apps Script：新版回傳 {session, ...}，舊版只回傳登入憑證字串
     if (adminLoginMode) {
-      const r = await api('adminLogin', $('#pw').value);
+      const r = await api('adminLogin', $('#pw').value, true);
       const old = typeof r === 'string';
       session = old ? r : r && r.session;
       if (!session) throw new Error('登入回應不正確，請確認 Apps Script 已部署最新版本');
-      ss('yt_adm', session); ov = old ? null : r.dash; $('#pw').value = '';
+      ss('yt_adm', session); ov = old ? null : (r.dash || null); $('#pw').value = '';
       if (old) oldBackend();
       openAdmin(); prefetchAdmin();
     } else {
@@ -1079,16 +1097,27 @@ function oldBackend() {
   console.warn('Apps Script 仍是舊版');
   setTimeout(() => toast('提醒：Apps Script 尚未部署最新版本（管理部署作業 → 新版本），系統仍可使用'), 600);
 }
-async function openMine(pre) {
+async function openMine(pre, stale) {
   if (!pre) msg('載入中…', '');
   try {
     const r = pre || await usr('userOpen');
+    lastSet('yt_last_u', usession, r);
     r.rec.manual = r.rec.manual || {};
     cur = { mode: 'user', rec: r.rec, emp: r.emp, period: r.period, open: r.open, perm: r.perm, role: 'self' }; pending = {};
     show('vForm'); renderForm();
     if (r.rec.submitted) { $('#mform').classList.add('hide'); $('#totalbar').classList.add('hide'); $('#notice').innerHTML = '';
       $('#doneTxt').textContent = `您的 ${r.period} 考績表已於 ${r.rec.submitted} 送出。如需修改請洽人事部門。`; $('#doneBox').classList.remove('hide'); }
+    if (stale) refreshMine();
   } catch (e) { if (usession) msg('無法開啟考績表', e.message); }
+}
+// 先用上次的資料秒開，背景向伺服器確認；使用者還沒動手就換成最新內容
+function refreshMine() {
+  quietNext = true;
+  usr('userOpen').then(r => {
+    if (!cur || cur.mode !== 'user' || Object.keys(pending).length || saving) { lastSet('yt_last_u', usession, r); return; }
+    if (JSON.stringify(r.rec) !== JSON.stringify(cur.rec) || r.open !== cur.open || r.period !== cur.period) { const y = scrollY; openMine(r).then(() => scrollTo(0, y)); }
+    else lastSet('yt_last_u', usession, r);
+  }).catch(() => { });
 }
 
 /* =====================================================================
@@ -1134,8 +1163,8 @@ function openAdmin() {
   show('vAdmin'); switchTab(tab); setStick();
 }
 $('#bLogout').onclick = async () => {
-  if (session) { try { await api('adminLogout', session); } catch (e) { } ss('yt_adm', null); session = null; loginMode(true); }
-  else { try { await api('userLogout', usession); } catch (e) { } ss('yt_usr', null); usession = null; loginMode(false); }
+  if (session) { api('adminLogout', session).catch(() => { }); ss('yt_adm', null); session = null; lastClear(); loginMode(true); }
+  else { api('userLogout', usession).catch(() => { }); ss('yt_usr', null); usession = null; lastClear(); loginMode(false); }
 };
 const deptOpts = (list, val, all = '全部部門') => {
   const d = [...new Set(list.map(e => e.dept).filter(Boolean))].sort();
@@ -1145,7 +1174,7 @@ const byDept = (x, y) => (x.dept || '～').localeCompare(y.dept || '～', 'zh-Ha
 
 /* ---------- 考績總覽 ---------- */
 async function loadOverview(period) {
-  try { const x = await adm('adminDashboard', period || ''); if (!same(x, ov)) { ov = x; if (tab === 'overview' && $('#vAdmin').classList.contains('on')) renderOverview(); } }
+  try { const x = await adm('adminDashboard', period || ''); if (!period || x.period === x.current) lastSet('yt_last_a', session || usession, x); if (!same(x, ov)) { ov = x; if (tab === 'overview' && $('#vAdmin').classList.contains('on')) renderOverview(); } }
   catch (e) { if (session || usession) toast(e.message); }
 }
 function renderOverview() {
@@ -1497,8 +1526,10 @@ $('#stPwSave').onclick = async () => {
    啟動
    ===================================================================== */
 function boot(params) {
-  if ('admin' in params) { if (session) openAdmin(); else loginMode(true); return; }
-  if (usession) openMine(); else if (session) { openAdmin(); prefetchAdmin(); } else loginMode(false);
+  if (session && !ov) ov = lastGet('yt_last_a', session);
+  if ('admin' in params) { if (session) { openAdmin(); prefetchAdmin(); } else loginMode(true); return; }
+  if (usession) { const last = lastGet('yt_last_u', usession); if (last) openMine(last, true); else openMine(); }
+  else if (session) { openAdmin(); prefetchAdmin(); } else loginMode(false);
 }
 if (window.google && google.script && google.script.url) google.script.url.getLocation(loc => boot(loc.parameter || {}));
 else if (apiReady()) boot(Object.fromEntries(new URLSearchParams(location.search)));
