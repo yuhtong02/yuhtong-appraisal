@@ -1098,7 +1098,7 @@ $('#loginForm').onsubmit = async e => {
       usession = old ? r : r && r.session;
       if (!usession) throw new Error('登入回應不正確，請確認 Apps Script 已部署最新版本');
       ss('yt_usr', usession); $('#pw').value = '';
-      openMine(old || !r.rec ? null : r);
+      openMine(old || !r.rec ? null : r, !old && !!r.rec);   // 先開畫面，背景再確認最新內容
     }
   } catch (err) { $('#loginErr').textContent = err.message; }
   finally { btn.disabled = false; btn.textContent = label; }
